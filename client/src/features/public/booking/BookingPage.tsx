@@ -18,10 +18,10 @@ import { DateCalendar } from '@mui/x-date-pickers/DateCalendar';
 import { PickersDay, type PickersDayProps } from '@mui/x-date-pickers/PickersDay';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useMutation } from '@tanstack/react-query';
-import { Link as RouterLink } from 'react-router-dom';
+import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { api } from '@/shared/api/client';
-import { useAvailability, useSiteContent } from '@/shared/api/queries';
-import type { Quote } from '@/shared/types';
+import { useAvailability, usePromotion, useSiteContent } from '@/shared/api/queries';
+import type { PublicPromotion, Quote } from '@/shared/types';
 import { usePrice } from '@/shared/usePrice';
 import { PhoneMaskInput, isCompleteUaPhone } from '@/shared/ui/PhoneMaskInput';
 import { roomyCalendarSx } from '@/shared/ui/calendarSx';
@@ -46,6 +46,9 @@ function bookingErrorText(error: unknown, t: (key: string) => string): string {
 // Keep in sync with server/src/modules/booking/booking.schema.ts.
 const MAX_NIGHTS = 60;
 const MAX_DAYS_AHEAD = 730;
+// Weekday keys by Date#getDay() (0 = Sunday), shown Monday first — same as admin → Promotions.
+const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 // Calendar day that also paints the selected stay as a range (check-in → check-out).
 type RangeDayProps = PickersDayProps<Dayjs> & { rangeStart?: Dayjs | null; rangeEnd?: Dayjs | null };
@@ -74,9 +77,15 @@ function RangeDay({ rangeStart, rangeEnd, day, ...other }: RangeDayProps) {
 }
 
 export function BookingPage() {
-  const { t, tp } = useLanguage();
+  const { t, tp, lang } = useLanguage();
   const price = usePrice();
   const fmtDate = useFormatDate();
+  // A promotion link: /booking?promo=<slug>. Only a promotion the server knows (and that is on)
+  // is sent with the quote and the request; the server decides whether the stay qualifies.
+  const [searchParams] = useSearchParams();
+  const promoSlug = searchParams.get('promo');
+  const { data: promo } = usePromotion(promoSlug);
+  const promotionSlug = promo?.slug;
   // The guest picks NIGHTS: one click = one night; a second, later click = last night of the
   // stay. Check-out is the morning after the last night.
   const [firstNight, setFirstNight] = useState<Dayjs | null>(null);
@@ -133,6 +142,7 @@ export function BookingPage() {
         await api.post<Quote>('/quote', {
           checkIn: fmt(range.checkIn),
           checkOut: fmt(range.checkOut),
+          promotionSlug,
           addons: [],
         })
       ).data,
@@ -149,6 +159,7 @@ export function BookingPage() {
           checkIn: fmt(checkIn!),
           checkOut: fmt(checkOut!),
           comments: form.comments.trim() || undefined,
+          promotionSlug,
           addons: [],
           consent,
           website: form.website,
@@ -179,6 +190,36 @@ export function BookingPage() {
       select(d, d);
     }
   };
+
+  // The promotion loaded after the dates were picked: price them again with it.
+  useEffect(() => {
+    if (promotionSlug && firstNight && lastNight) quoteMut.mutate({ checkIn: firstNight, checkOut: lastNight.add(1, 'day') });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promotionSlug]);
+
+  const promoText = (p: PublicPromotion) => ({
+    title: lang === 'en' ? p.titleEn || p.title : p.title,
+    body: lang === 'en' ? p.bodyEn || p.body : p.body,
+    discount: t(p.discountType === 'FIXED' ? 'booking.promo.discount.fixed' : 'booking.promo.discount.percent', {
+      value: p.discountType === 'FIXED' ? price.format(p.discountValue) : p.discountValue,
+    }),
+  });
+  // Why the selected stay does not get the discount, in the guest's words.
+  const promoIssueText = (p: PublicPromotion, issue: string) => {
+    if (issue === 'MIN_NIGHTS') return t('booking.promo.issue.MIN_NIGHTS', { nights: tp('booking.nightsCount', p.minNights ?? 0) });
+    if (issue === 'CHECK_IN_DAY') {
+      const days = p.checkInDays.split(',').filter(Boolean).map(Number);
+      const names = WEEK_ORDER.filter((d) => days.includes(d)).map((d) => t(`admin.pricing.day.${DAY_KEYS[d]}`));
+      return t('booking.promo.issue.CHECK_IN_DAY', { days: names.join(', ') });
+    }
+    const dates = `${p.validFrom ? fmtDate(p.validFrom) : '…'} – ${p.validTo ? fmtDate(p.validTo) : '…'}`;
+    return t('booking.promo.issue.DATES', { dates });
+  };
+  // A link's promotion that didn't apply says why (unless it simply gives nothing on these dates).
+  const promoIssue = promo && quoteMut.data?.promotion?.issue !== 'NO_DISCOUNT' ? quoteMut.data?.promotion?.issue : null;
+  // The promotion that gave the discount: the link's, or one that applies to everyone.
+  const appliedSlug = quoteMut.data?.promotion && !quoteMut.data.promotion.issue ? quoteMut.data.promotion.slug : null;
+  const { data: appliedPromo } = usePromotion(appliedSlug);
 
   const errors = {
     dates: !checkIn || !checkOut,
@@ -227,6 +268,23 @@ export function BookingPage() {
       </Typography>
       <Typography className={styles.intro}>{t('booking.intro')}</Typography>
 
+      {promoSlug && promo === null && (
+        <Alert severity="info" sx={{ mb: 3 }}>
+          {t('booking.promo.unavailable')}
+        </Alert>
+      )}
+      {promo && (
+        <Alert severity="success" icon={false} sx={{ mb: 3 }}>
+          <Typography fontWeight={700}>{t('booking.promo.title', { title: promoText(promo).title })}</Typography>
+          <Typography variant="body2">{promoText(promo).discount}</Typography>
+          {promoText(promo).body && (
+            <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-line' }}>
+              {promoText(promo).body}
+            </Typography>
+          )}
+        </Alert>
+      )}
+
       <Grid container spacing={4}>
         <Grid item xs={12} md={7}>
           <Paper elevation={0} className={styles.calendarCard}>
@@ -270,6 +328,24 @@ export function BookingPage() {
                 <Typography variant="h4">
                   {price.format(quoteMut.data.totalMinor)}
                 </Typography>
+                {quoteMut.data.discountMinor > 0 && (
+                  <Typography variant="body2" color="success.main">
+                    {appliedPromo
+                      ? t('booking.promo.appliedNamed', { title: promoText(appliedPromo).title })
+                      : t('booking.promo.applied')}
+                    : −{price.format(quoteMut.data.discountMinor)} ·{' '}
+                    <Box component="span" sx={{ color: 'text.secondary' }}>
+                      {t('booking.priceWithout', {
+                        price: price.format(quoteMut.data.totalMinor + quoteMut.data.discountMinor),
+                      })}
+                    </Box>
+                  </Typography>
+                )}
+                {promo && promoIssue && (
+                  <Alert severity="info" sx={{ mt: 1 }}>
+                    {promoIssueText(promo, promoIssue)}
+                  </Alert>
+                )}
                 {!quoteMut.data.meetsMinNights && (
                   <Alert severity="warning" sx={{ mt: 1 }}>
                     {t('booking.minStay', {

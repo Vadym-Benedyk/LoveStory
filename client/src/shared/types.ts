@@ -24,6 +24,26 @@ export interface Quote {
   currency: string;
   minNights: number | null;
   meetsMinNights: boolean;
+  // Set when a promotion was asked for; issue = why it did not apply (null = applied).
+  promotion: { slug: string; issue: PromotionIssue | null } | null;
+}
+
+export type PromotionIssue = 'DATES' | 'MIN_NIGHTS' | 'CHECK_IN_DAY' | 'NO_DISCOUNT';
+export type DiscountType = 'PERCENT' | 'FIXED';
+
+// A promotion as the public site sees it (GET /promotions/:slug).
+export interface PublicPromotion {
+  slug: string;
+  title: string; // Ukrainian
+  titleEn: string;
+  body: string;
+  bodyEn: string;
+  discountType: DiscountType;
+  discountValue: number; // percent, or minor units for FIXED
+  validFrom: string | null; // check-in window (inclusive)
+  validTo: string | null;
+  minNights: number | null;
+  checkInDays: string; // CSV of weekday numbers (0 = Sun); '' = any
 }
 
 export interface Booking {
@@ -48,6 +68,8 @@ export interface Booking {
   reviewInvitedAt?: string | null;
   reviewInviteChannel?: 'EMAIL' | 'TELEGRAM' | 'MANUAL' | null;
   review?: { id: string; status: ReviewStatus; rating: number } | null;
+  // The promotion the request was priced with (only set when the stay met its conditions).
+  appliedPromotion?: Pick<PublicPromotion, 'slug' | 'title' | 'titleEn' | 'discountType' | 'discountValue'> | null;
   createdAt: string;
 }
 

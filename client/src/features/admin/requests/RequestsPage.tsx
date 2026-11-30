@@ -6,9 +6,11 @@ import {
   Grid,
   Paper,
   Stack,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import PhoneIcon from '@mui/icons-material/Phone';
+import LocalOfferIcon from '@mui/icons-material/LocalOffer';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/shared/api/client';
 import type { Booking } from '@/shared/types';
@@ -18,7 +20,7 @@ import { useToast } from '@/shared/ui/ToastProvider';
 import { isConflictError } from '../errors';
 
 export function RequestsPage() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const price = usePrice();
   const fmtDate = useFormatDate();
   const fmtDateTime = useFormatDateTime();
@@ -62,7 +64,28 @@ export function RequestsPage() {
             <Paper elevation={0} sx={{ p: 3, borderRadius: 3 }}>
               <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
                 <Typography variant="h6">{b.guestName}</Typography>
-                <Chip label={b.reference} size="small" />
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap justifyContent="flex-end">
+                  {b.appliedPromotion && (
+                    // The quote already includes this discount; the tooltip says how big it is.
+                    <Tooltip
+                      title={t('admin.requests.promoTooltip', {
+                        discount:
+                          b.appliedPromotion.discountType === 'FIXED'
+                            ? `−${price.format(b.appliedPromotion.discountValue)}`
+                            : `−${b.appliedPromotion.discountValue}%`,
+                      })}
+                    >
+                      <Chip
+                        icon={<LocalOfferIcon />}
+                        label={lang === 'en' ? b.appliedPromotion.titleEn || b.appliedPromotion.title : b.appliedPromotion.title}
+                        size="small"
+                        color="secondary"
+                        variant="outlined"
+                      />
+                    </Tooltip>
+                  )}
+                  <Chip label={b.reference} size="small" />
+                </Stack>
               </Stack>
               <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
                 {t('admin.requests.submitted', { when: fmtDateTime(b.createdAt) })}
@@ -77,6 +100,12 @@ export function RequestsPage() {
               </Typography>
               <Typography variant="body2" sx={{ my: 1 }}>
                 {t('admin.requests.quote', { amount: price.format(b.priceQuoteMinor) })}
+                {b.appliedPromotion && (
+                  <Box component="span" sx={{ color: 'text.secondary' }}>
+                    {' '}
+                    {t('admin.requests.withPromo')}
+                  </Box>
+                )}
               </Typography>
               {b.comments && (
                 <Box sx={{ bgcolor: 'background.default', p: 1.5, borderRadius: 2, mb: 1 }}>

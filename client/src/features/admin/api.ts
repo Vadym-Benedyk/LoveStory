@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/shared/api/client';
-import type { AdminSettings, Booking, Review, ReviewStatus } from '@/shared/types';
+import type { AdminSettings, Booking, PublicPromotion, Review, ReviewStatus } from '@/shared/types';
 
 export interface CalendarBlock {
   id: string;
@@ -566,6 +566,51 @@ export function usePricingActions() {
     updateIncluded,
     removeIncluded,
   };
+}
+
+// ---- Promotions ----
+export interface AdminPromotion extends PublicPromotion {
+  id: string;
+  isPublic: boolean; // applies to every request, not only through its link
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  _count: { bookings: number };
+}
+export type PromotionInput = Omit<PublicPromotion, 'validFrom' | 'validTo'> & {
+  validFrom: string | null; // YYYY-MM-DD
+  validTo: string | null;
+  isPublic: boolean;
+  isActive: boolean;
+};
+
+export const usePromotions = () =>
+  useQuery({
+    queryKey: ['admin', 'promotions'],
+    queryFn: async () => (await api.get<AdminPromotion[]>('/admin/promotions')).data,
+  });
+
+export function usePromotionActions() {
+  const qc = useQueryClient();
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ['admin', 'promotions'] });
+    qc.invalidateQueries({ queryKey: ['promotion'] }); // public booking page
+    qc.invalidateQueries({ queryKey: ['promotions'] }); // home page section
+  };
+  const create = useMutation({
+    mutationFn: async (vars: PromotionInput) => (await api.post<AdminPromotion>('/admin/promotions', vars)).data,
+    onSuccess: invalidate,
+  });
+  const update = useMutation({
+    mutationFn: async (vars: { id: string; patch: Partial<PromotionInput> }) =>
+      (await api.patch<AdminPromotion>(`/admin/promotions/${vars.id}`, vars.patch)).data,
+    onSuccess: invalidate,
+  });
+  const remove = useMutation({
+    mutationFn: async (id: string) => (await api.delete(`/admin/promotions/${id}`)).data,
+    onSuccess: invalidate,
+  });
+  return { create, update, remove };
 }
 
 // ---- Reviews (moderation) ----

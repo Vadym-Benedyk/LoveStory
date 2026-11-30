@@ -12,6 +12,7 @@ import { ContentPage } from './content/ContentPage';
 import { ContactsPage } from './contacts/ContactsPage';
 import { GalleryPage } from './gallery/GalleryPage';
 import { PricingPage } from './pricing/PricingPage';
+import { PromotionsPage } from './promotions/PromotionsPage';
 import { ReviewsPage } from './reviews/ReviewsPage';
 import { SettingsPage } from './settings/SettingsPage';
 
@@ -47,11 +48,10 @@ export default function AdminApp() {
           <Route path="content" element={<ContentPage />} />
           <Route path="contacts" element={<ContactsPage />} />
           <Route path="gallery" element={<GalleryPage />} />
+          <Route path="promotions" element={<PromotionsPage />} />
           <Route path="pricing" element={<PricingPage />} />
           <Route path="reviews" element={<ReviewsPage />} />
           <Route path="settings" element={<SettingsPage />} />
-          {/* promotions
-              follow the same pattern — see docs/product-design.md §1 */}
         </Route>
       </Routes>
     </AuthProvider>

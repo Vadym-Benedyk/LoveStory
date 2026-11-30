@@ -9,6 +9,7 @@ import { useFormatStayMonth } from '@/i18n/DateLocaleProvider';
 import { PhotoGrid } from '../gallery/PhotoGrid';
 import { HeroImage } from './HeroImage';
 import { PricingSection } from './PricingSection';
+import { PromotionsSection } from './PromotionsSection';
 import { loadTextFonts, textStyle } from './textStyle';
 import { useHeroTextParallax } from './useHeroTextParallax';
 import { useGallery, useReviews, useSiteContent } from '@/shared/api/queries';
@@ -195,6 +196,9 @@ export function HomePage() {
             </Grid>
           </Container>
         </Box>
+
+        {/* Promotions for all guests (only when there are any) */}
+        <PromotionsSection />
 
         {/* Prices: tariffs, what's included, paid extras, terms (all from the DB) */}
         <PricingSection />
