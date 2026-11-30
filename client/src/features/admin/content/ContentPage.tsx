@@ -27,6 +27,15 @@ import { TEXT_COLORS, TEXT_FONTS, isHexColor, loadTextFonts } from '@/features/p
 import { useLanguage } from '@/i18n/LanguageContext';
 import { useToast } from '@/shared/ui/ToastProvider';
 import { TERMS, TERMS_KEY, serializeTerms } from '@/features/public/terms/termsContent';
+import {
+  AMENITIES_LIST_KEY,
+  amenityFieldKey,
+  isAmenityBlockKey,
+  isBuiltInAmenity,
+  newAmenityId,
+  parseAmenityCards,
+} from '@/features/public/home/amenities';
+import { AmenityCardsEditor } from './AmenityCardsEditor';
 import { useContent, useContentActions, type ContentBlockRow } from '../api';
 
 // Known, human-labeled fields the site currently reads (see server/prisma/seed.ts
@@ -85,6 +94,13 @@ const KNOWN_FIELDS: {
     groupKey: 'admin.content.group.about',
   },
   {
+    key: 'amenities.title',
+    labelKey: 'admin.content.field.amenitiesTitle',
+    group: 'amenities',
+    groupKey: 'admin.content.group.amenities',
+  },
+  // The cards of this section are dynamic (add / remove): see AmenityCardsEditor and `cards` below.
+  {
     key: TERMS_KEY,
     labelKey: 'admin.content.field.termsBody',
     helperKey: 'admin.content.field.termsHelp',
@@ -108,7 +124,7 @@ const KNOWN_KEYS = new Set([...KNOWN_FIELDS.map((f) => f.key), 'contact.note']);
 const STYLED = new Set(['hero.headline', 'hero.subheadline']);
 
 // Text fields prefilled with the text the site currently shows (instead of starting empty).
-const PREFILLED = new Set([...STYLED, 'about.title', 'about.body']);
+const PREFILLED = new Set([...STYLED, 'about.title', 'about.body', 'amenities.title']);
 
 // One tab per block of fields. `path` + `anchor` say where it appears on the public site;
 // `hintKey` points to related things that are edited elsewhere in the admin.
@@ -125,6 +141,12 @@ const SECTIONS: {
     path: '/',
     whereKey: 'admin.content.where.about',
     anchor: 'about',
+  },
+  {
+    group: 'amenities',
+    path: '/',
+    whereKey: 'admin.content.where.amenities',
+    anchor: 'amenities',
   },
   {
     group: 'pricing',
@@ -155,8 +177,7 @@ export function ContentPage() {
   const builtIn = (key: string) => {
     if (key === TERMS_KEY) return undefined;
     const k = key.startsWith('pricing.terms.') ? `${key}.text` : key;
-    const v = t(k);
-    return v === k ? undefined : v;
+    return translations[locale][k] || undefined;
   };
   const toast = useToast();
   const [locale, setLocale] = useState<Lang>('uk');
@@ -166,6 +187,10 @@ export function ContentPage() {
   const [values, setValues] = useState<Record<string, string>>({});
   const [custom, setCustom] = useState<CustomRow[]>([]);
   const [dirty, setDirty] = useState(false);
+  // "What makes it special" cards: ids in display order, and ids removed since the last save
+  // (their texts are deleted in every language on save).
+  const [cards, setCards] = useState<string[]>([]);
+  const [removedCards, setRemovedCards] = useState<string[]>([]);
   // Current tab lives in the URL (?tab=about) so a reload or a shared link keeps it.
   const [params, setParams] = useSearchParams();
   const tab = TAB_IDS.includes(params.get('tab') ?? '') ? params.get('tab')! : TAB_IDS[0];
@@ -182,9 +207,21 @@ export function ContentPage() {
   useEffect(() => {
     if (!data) return;
     const byKey = new Map(data.blocks.map((b: ContentBlockRow) => [b.key, b.value]));
+    const cardIds = parseAmenityCards(byKey.get(AMENITIES_LIST_KEY));
+    // Built-in cards start from the text the site shows; new ones from what was saved (or empty).
+    const cardValues = cardIds.flatMap((id) =>
+      (['title', 'body', 'icon'] as const).map((part) => {
+        const key = amenityFieldKey(id, part);
+        const fallback = part !== 'icon' && isBuiltInAmenity(id) ? (translations[locale][key] ?? '') : '';
+        return [key, byKey.get(key) || fallback] as const;
+      }),
+    );
+    setCards(cardIds);
+    setRemovedCards([]);
     setValues(
-      Object.fromEntries(
-        KNOWN_FIELDS.map((f) => [
+      Object.fromEntries([
+        ...cardValues,
+        ...KNOWN_FIELDS.map((f) => [
           f.key,
           // Terms start from the built-in text so the owner edits it instead of writing from scratch.
           byKey.get(f.key) ||
@@ -194,9 +231,13 @@ export function ContentPage() {
                 ? (translations[locale][f.key] ?? '')
                 : ''),
         ]),
-      ),
+      ]),
     );
-    setCustom(data.blocks.filter((b) => !KNOWN_KEYS.has(b.key)).map((b) => newCustomRow(b.key, b.value, true)));
+    setCustom(
+      data.blocks
+        .filter((b) => !KNOWN_KEYS.has(b.key) && !isAmenityBlockKey(b.key))
+        .map((b) => newCustomRow(b.key, b.value, true)),
+    );
     setDirty(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, locale]);
@@ -223,21 +264,54 @@ export function ContentPage() {
     if (row.existing && row.key) remove.mutate({ key: row.key, locale });
   };
 
+  const addCard = () => {
+    const id = newAmenityId();
+    setCards((c) => [...c, id]);
+    setValues((v) => ({ ...v, [amenityFieldKey(id, 'title')]: '', [amenityFieldKey(id, 'body')]: '' }));
+    setDirty(true);
+  };
+
+  const removeCard = (id: string) => {
+    setCards((c) => c.filter((x) => x !== id));
+    setRemovedCards((r) => [...r, id]);
+    setValues((v) => {
+      const next = { ...v };
+      for (const part of ['title', 'body', 'icon'] as const) delete next[amenityFieldKey(id, part)];
+      return next;
+    });
+    setDirty(true);
+  };
+
   const handleSave = () => {
+    const listBlock = { key: AMENITIES_LIST_KEY, value: JSON.stringify(cards) };
     const blocks = [
       ...Object.entries(values).map(([key, value]) => ({ key, value })),
+      listBlock,
       ...custom.filter((r) => r.key.trim()).map((r) => ({ key: r.key.trim(), value: r.value })),
     ];
-    save.mutate(
-      { locale, blocks },
-      {
-        onSuccess: () => {
+    // The card list and the card icons are the same in every language: write them to the other
+    // locales too. A card's title / text in another language is filled in when that language is edited.
+    const shared = [
+      listBlock,
+      ...cards.map((id) => ({ key: amenityFieldKey(id, 'icon'), value: values[amenityFieldKey(id, 'icon')] ?? '' })),
+    ];
+    const removals = removedCards.flatMap((id) =>
+      (['title', 'body', 'icon'] as const).flatMap((part) =>
+        LANGS.map((l) => ({ key: amenityFieldKey(id, part), locale: l.code })),
+      ),
+    );
+    const others = LANGS.filter((l) => l.code !== locale);
+    save
+      .mutateAsync({ locale, blocks })
+      .then(() => Promise.all(others.map((l) => save.mutateAsync({ locale: l.code, blocks: shared }))))
+      .then(() => Promise.all(removals.map((r) => remove.mutateAsync(r))))
+      .then(
+        () => {
           setDirty(false);
           toast.success(t('admin.content.saved'));
         },
-        onError: () => toast.error(t('admin.content.saveError')),
-      },
-    );
+        () => toast.error(t('admin.content.saveError')),
+      );
   };
 
   return (
@@ -417,6 +491,16 @@ export function ContentPage() {
                   </Stack>
                 ))}
               </Stack>
+              {sec.group === 'amenities' && (
+                <AmenityCardsEditor
+                  cards={cards}
+                  values={values}
+                  onChange={setKnown}
+                  onAdd={addCard}
+                  onRemove={removeCard}
+                  builtIn={builtIn}
+                />
+              )}
             </Paper>
           ))}
 
