@@ -124,7 +124,7 @@ export interface SiteContent {
   } | null;
 }
 
-export type SocialNetwork = 'instagram' | 'tiktok';
+export type SocialNetwork = 'instagram' | 'facebook' | 'tiktok';
 export type SocialLinks = Partial<Record<SocialNetwork, string>>;
 
 // Admin Settings form (GET/PUT /admin/settings).

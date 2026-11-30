@@ -9,6 +9,7 @@ import { RequestsPage } from './requests/RequestsPage';
 import { CalendarPage } from './calendar/CalendarPage';
 import { BookingsPage } from './bookings/BookingsPage';
 import { ContentPage } from './content/ContentPage';
+import { ContactsPage } from './contacts/ContactsPage';
 import { GalleryPage } from './gallery/GalleryPage';
 import { PricingPage } from './pricing/PricingPage';
 import { ReviewsPage } from './reviews/ReviewsPage';
@@ -44,6 +45,7 @@ export default function AdminApp() {
           <Route path="calendar" element={<CalendarPage />} />
           <Route path="bookings" element={<BookingsPage />} />
           <Route path="content" element={<ContentPage />} />
+          <Route path="contacts" element={<ContactsPage />} />
           <Route path="gallery" element={<GalleryPage />} />
           <Route path="pricing" element={<PricingPage />} />
           <Route path="reviews" element={<ReviewsPage />} />

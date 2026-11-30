@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Box,
   Button,
   Chip,
-  Collapse,
   Divider,
   IconButton,
   Link,
   MenuItem,
   Paper,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
@@ -20,29 +22,77 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { LANGS, translations, type Lang } from '@/i18n/translations';
 import { TEXT_COLORS, TEXT_FONTS, isHexColor, loadTextFonts } from '@/features/public/home/textStyle';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { useToast } from '@/shared/ui/ToastProvider';
 import { TERMS, TERMS_KEY, serializeTerms } from '@/features/public/terms/termsContent';
-import { ContactSettingsBlock } from './ContactSettingsBlock';
 import { useContent, useContentActions, type ContentBlockRow } from '../api';
 
 // Known, human-labeled fields the site currently reads (see server/prisma/seed.ts
 // defaultContent). Anything else stored under a different key still shows up below,
 // in the "Other fields" section, so nothing the owner has saved is ever hidden.
-const KNOWN_FIELDS: { key: string; labelKey: string; multiline?: boolean; rows?: number; helperKey?: string; style?: 'font' | 'color'; group: string; groupKey: string }[] = [
-  { key: 'hero.headline', labelKey: 'admin.content.field.heroHeadline', group: 'hero', groupKey: 'admin.content.group.hero' },
-  { key: 'hero.subheadline', labelKey: 'admin.content.field.heroSubheadline', multiline: true, group: 'hero', groupKey: 'admin.content.group.hero' },
+const KNOWN_FIELDS: {
+  key: string;
+  labelKey: string;
+  multiline?: boolean;
+  rows?: number;
+  helperKey?: string;
+  style?: 'font' | 'color';
+  group: string;
+  groupKey: string;
+}[] = [
+  {
+    key: 'hero.headline',
+    labelKey: 'admin.content.field.heroHeadline',
+    group: 'hero',
+    groupKey: 'admin.content.group.hero',
+  },
+  {
+    key: 'hero.subheadline',
+    labelKey: 'admin.content.field.heroSubheadline',
+    multiline: true,
+    group: 'hero',
+    groupKey: 'admin.content.group.hero',
+  },
   ...(['headline', 'subheadline'] as const).flatMap((k) => [
-    { key: `hero.${k}.font`, labelKey: 'admin.content.style.font', style: 'font' as const, group: 'hero', groupKey: 'admin.content.group.hero' },
-    { key: `hero.${k}.color`, labelKey: 'admin.content.style.color', style: 'color' as const, group: 'hero', groupKey: 'admin.content.group.hero' },
+    {
+      key: `hero.${k}.font`,
+      labelKey: 'admin.content.style.font',
+      style: 'font' as const,
+      group: 'hero',
+      groupKey: 'admin.content.group.hero',
+    },
+    {
+      key: `hero.${k}.color`,
+      labelKey: 'admin.content.style.color',
+      style: 'color' as const,
+      group: 'hero',
+      groupKey: 'admin.content.group.hero',
+    },
   ]),
-  { key: 'about.title', labelKey: 'admin.content.field.aboutTitle', group: 'about', groupKey: 'admin.content.group.about' },
-  { key: 'about.body', labelKey: 'admin.content.field.aboutBody', multiline: true, group: 'about', groupKey: 'admin.content.group.about' },
-  { key: 'contact.note', labelKey: 'admin.content.field.contactNote', multiline: true, group: 'contact', groupKey: 'admin.content.group.contact' },
-  { key: TERMS_KEY, labelKey: 'admin.content.field.termsBody', helperKey: 'admin.content.field.termsHelp', multiline: true, rows: 24, group: 'terms', groupKey: 'admin.content.group.terms' },
+  {
+    key: 'about.title',
+    labelKey: 'admin.content.field.aboutTitle',
+    group: 'about',
+    groupKey: 'admin.content.group.about',
+  },
+  {
+    key: 'about.body',
+    labelKey: 'admin.content.field.aboutBody',
+    multiline: true,
+    group: 'about',
+    groupKey: 'admin.content.group.about',
+  },
+  {
+    key: TERMS_KEY,
+    labelKey: 'admin.content.field.termsBody',
+    helperKey: 'admin.content.field.termsHelp',
+    multiline: true,
+    rows: 24,
+    group: 'terms',
+    groupKey: 'admin.content.group.terms',
+  },
   // Prices section: stay terms shown under the price tables
   ...(['payment', 'times', 'deposit', 'guests', 'pets', 'parties'] as const).map((k) => ({
     key: `pricing.terms.${k}`,
@@ -52,42 +102,41 @@ const KNOWN_FIELDS: { key: string; labelKey: string; multiline?: boolean; rows?:
     groupKey: 'admin.content.group.pricing',
   })),
 ];
-const KNOWN_KEYS = new Set(KNOWN_FIELDS.map((f) => f.key));
+// `contact.note` is edited on the Contacts page — keep it out of "Other fields" here.
+const KNOWN_KEYS = new Set([...KNOWN_FIELDS.map((f) => f.key), 'contact.note']);
 // Fields that can have a font / colour override (so far only the hero, text on top of a photo).
 const STYLED = new Set(['hero.headline', 'hero.subheadline']);
 
 // Text fields prefilled with the text the site currently shows (instead of starting empty).
 const PREFILLED = new Set([...STYLED, 'about.title', 'about.body']);
 
-// Long groups start collapsed so the page stays short.
-const COLLAPSIBLE = new Set(['terms']);
-
-// Where each group of fields appears on the public site. `anchor` jumps to the section of the page.
+// One tab per block of fields. `path` + `anchor` say where it appears on the public site;
 // `hintKey` points to related things that are edited elsewhere in the admin.
-const PAGES: {
-  id: string;
-  titleKey: string;
+const SECTIONS: {
+  group: string;
   path: string;
-  sections: { group: string; whereKey: string; anchor?: string; hintKey?: string }[];
+  whereKey: string;
+  anchor?: string;
+  hintKey?: string;
 }[] = [
+  { group: 'hero', path: '/', whereKey: 'admin.content.where.hero' },
   {
-    id: 'home',
-    titleKey: 'admin.content.page.home',
+    group: 'about',
     path: '/',
-    sections: [
-      { group: 'hero', whereKey: 'admin.content.where.hero' },
-      { group: 'about', whereKey: 'admin.content.where.about', anchor: 'about' },
-      { group: 'pricing', whereKey: 'admin.content.where.pricing', anchor: 'pricing', hintKey: 'admin.content.hint.pricing' },
-      { group: 'contact', whereKey: 'admin.content.where.contact', anchor: 'contact', hintKey: 'admin.content.hint.contact' },
-    ],
+    whereKey: 'admin.content.where.about',
+    anchor: 'about',
   },
   {
-    id: 'terms',
-    titleKey: 'admin.content.page.terms',
-    path: '/terms',
-    sections: [{ group: 'terms', whereKey: 'admin.content.where.terms' }],
+    group: 'pricing',
+    path: '/',
+    whereKey: 'admin.content.where.pricing',
+    anchor: 'pricing',
+    hintKey: 'admin.content.hint.pricing',
   },
+  { group: 'terms', path: '/terms', whereKey: 'admin.content.where.terms' },
 ];
+const OTHER_TAB = 'other';
+const TAB_IDS = [...SECTIONS.map((s) => s.group), OTHER_TAB];
 
 type CustomRow = { id: string; key: string; value: string; existing: boolean };
 let customRowSeq = 0;
@@ -117,7 +166,17 @@ export function ContentPage() {
   const [values, setValues] = useState<Record<string, string>>({});
   const [custom, setCustom] = useState<CustomRow[]>([]);
   const [dirty, setDirty] = useState(false);
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  // Current tab lives in the URL (?tab=about) so a reload or a shared link keeps it.
+  const [params, setParams] = useSearchParams();
+  const tab = TAB_IDS.includes(params.get('tab') ?? '') ? params.get('tab')! : TAB_IDS[0];
+  const setTab = (next: string) =>
+    setParams(
+      (p) => {
+        p.set('tab', next);
+        return p;
+      },
+      { replace: true },
+    );
 
   // Reseed the working draft whenever the locale changes or fresh data arrives.
   useEffect(() => {
@@ -137,11 +196,7 @@ export function ContentPage() {
         ]),
       ),
     );
-    setCustom(
-      data.blocks
-        .filter((b) => !KNOWN_KEYS.has(b.key))
-        .map((b) => newCustomRow(b.key, b.value, true)),
-    );
+    setCustom(data.blocks.filter((b) => !KNOWN_KEYS.has(b.key)).map((b) => newCustomRow(b.key, b.value, true)));
     setDirty(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, locale]);
@@ -214,209 +269,211 @@ export function ContentPage() {
         <Typography>{t('admin.common.loading')}</Typography>
       ) : (
         <Stack spacing={3}>
-          {PAGES.map((page) => (
-            <Stack key={page.id} spacing={2}>
-              <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
-                <Typography variant="h5">{t(page.titleKey)}</Typography>
-                <Button
-                  size="small"
-                  component="a"
-                  href={page.path}
+          <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+            <Tabs
+              value={tab}
+              onChange={(_, next: string) => setTab(next)}
+              variant="scrollable"
+              scrollButtons="auto"
+              allowScrollButtonsMobile
+              aria-label={t('admin.content.title')}
+            >
+              {SECTIONS.map((sec) => (
+                <Tab
+                  key={sec.group}
+                  value={sec.group}
+                  label={t(KNOWN_FIELDS.find((f) => f.group === sec.group)!.groupKey)}
+                  id={`content-tab-${sec.group}`}
+                  aria-controls={`content-panel-${sec.group}`}
+                />
+              ))}
+              <Tab
+                value={OTHER_TAB}
+                label={t('admin.content.otherFields')}
+                id={`content-tab-${OTHER_TAB}`}
+                aria-controls={`content-panel-${OTHER_TAB}`}
+              />
+            </Tabs>
+          </Box>
+
+          {SECTIONS.filter((sec) => sec.group === tab).map((sec) => (
+            <Paper
+              key={sec.group}
+              role="tabpanel"
+              id={`content-panel-${sec.group}`}
+              aria-labelledby={`content-tab-${sec.group}`}
+              elevation={0}
+              sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}
+            >
+              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                <Chip size="small" variant="outlined" label={t(sec.whereKey)} />
+                <Link
+                  href={sec.anchor ? `${sec.path}#${sec.anchor}` : sec.path}
                   target="_blank"
                   rel="noopener"
-                  endIcon={<OpenInNewIcon fontSize="small" />}
+                  variant="body2"
+                  sx={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 0.5,
+                  }}
                 >
-                  {t('admin.content.openPage')}
-                </Button>
+                  {t(sec.anchor ? 'admin.content.openSection' : 'admin.content.openPage')}
+                  <OpenInNewIcon sx={{ fontSize: 16 }} />
+                </Link>
               </Stack>
-
-              {page.sections.map((sec) => {
-                const group = sec.group;
-                const groupKey = KNOWN_FIELDS.find((f) => f.group === group)!.groupKey;
-                const collapsible = COLLAPSIBLE.has(group);
-                const expanded = !collapsible || !!open[group];
-                const fields = (
-                  <Stack spacing={2} mt={2}>
-                    {KNOWN_FIELDS.filter((f) => f.group === group && !f.style).map((f) => (
-                      <Stack key={f.key} spacing={1}>
-                        <TextField
-                          label={t(f.labelKey)}
-                          value={values[f.key] ?? ''}
-                          onChange={(e) => setKnown(f.key, e.target.value)}
-                          multiline={f.multiline}
-                          minRows={f.multiline ? (f.rows ?? 3) : undefined}
-                          helperText={f.helperKey ? t(f.helperKey) : undefined}
-                          placeholder={builtIn(f.key)}
-                          fullWidth
-                        />
-                        {KNOWN_FIELDS.some((x) => x.key === `${f.key}.font`) && (
-                          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
-                            <TextField
-                              select
-                              size="small"
-                              label={t('admin.content.style.font')}
-                              value={values[`${f.key}.font`] ?? ''}
-                              onChange={(e) => setKnown(`${f.key}.font`, e.target.value)}
-                              sx={{ minWidth: 220 }}
-                              slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
-                            >
-                              <MenuItem value="">{t('admin.content.style.default')}</MenuItem>
-                              {TEXT_FONTS.map((o) => (
-                                <MenuItem key={o.key} value={o.key} sx={{ fontFamily: o.css }}>
-                                  {o.label}
-                                </MenuItem>
-                              ))}
-                            </TextField>
-                            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-                              <Typography variant="body2" color="text.secondary">
-                                {t('admin.content.style.color')}
-                              </Typography>
-                              {TEXT_COLORS.map((c) => (
-                                <Tooltip key={c.value} title={c.label}>
-                                  <Box
-                                    component="button"
-                                    type="button"
-                                    aria-label={c.label}
-                                    onClick={() => setKnown(`${f.key}.color`, c.value)}
-                                    sx={{
-                                      width: 26,
-                                      height: 26,
-                                      borderRadius: '50%',
-                                      bgcolor: c.value,
-                                      cursor: 'pointer',
-                                      border: '2px solid',
-                                      borderColor:
-                                        (values[`${f.key}.color`] ?? '').toLowerCase() === c.value
-                                          ? 'primary.main'
-                                          : 'divider',
-                                    }}
-                                  />
-                                </Tooltip>
-                              ))}
-                              <input
-                                type="color"
-                                aria-label={t('admin.content.style.color')}
-                                value={isHexColor(values[`${f.key}.color`] ?? '') ? values[`${f.key}.color`] : '#fbf8f1'}
-                                onChange={(e) => setKnown(`${f.key}.color`, e.target.value)}
-                                style={{ width: 34, height: 30, padding: 0, border: 0, background: 'none', cursor: 'pointer' }}
-                              />
-                              <Button
-                                size="small"
-                                disabled={!values[`${f.key}.font`] && !values[`${f.key}.color`]}
-                                onClick={() => {
-                                  setKnown(`${f.key}.font`, '');
-                                  setKnown(`${f.key}.color`, '');
-                                }}
-                              >
-                                {t('admin.content.style.reset')}
-                              </Button>
-                            </Stack>
-                          </Stack>
-                        )}
-                      </Stack>
-                    ))}
-                  </Stack>
-                );
-                const head = (
-                  <>
-                    <Typography variant="h6">{t(groupKey)}</Typography>
-                    <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap mt={0.5}>
-                      <Chip size="small" variant="outlined" label={t(sec.whereKey)} />
-                      {sec.anchor && (
-                        <Link href={`${page.path}#${sec.anchor}`} target="_blank" rel="noopener" variant="body2">
-                          {t('admin.content.openSection')}
-                        </Link>
-                      )}
-                    </Stack>
-                    {sec.hintKey && (
-                      <Typography variant="body2" color="text.secondary" mt={1}>
-                        {t(sec.hintKey)}
-                      </Typography>
-                    )}
-                  </>
-                );
-                return (
-                  <Paper key={group} elevation={0} sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
-                    {collapsible ? (
-                      <Stack
-                        direction="row"
-                        justifyContent="space-between"
-                        alignItems="flex-start"
-                        onClick={() => setOpen((o) => ({ ...o, [group]: !expanded }))}
-                        sx={{ cursor: 'pointer' }}
-                      >
-                        <div>{head}</div>
-                        <IconButton
-                          aria-expanded={expanded}
-                          aria-label={t(groupKey)}
-                          sx={{ transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }}
-                        >
-                          <ExpandMoreIcon />
-                        </IconButton>
-                      </Stack>
-                    ) : (
-                      head
-                    )}
-                    {collapsible ? <Collapse in={expanded}>{fields}</Collapse> : fields}
-                    {group === 'contact' && <ContactSettingsBlock />}
-                  </Paper>
-                );
-              })}
-            </Stack>
-          ))}
-
-          <Paper elevation={0} sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}>
-            <Stack direction="row" justifyContent="space-between" alignItems="center">
-              <Typography variant="h6">{t('admin.content.otherFields')}</Typography>
-              <Button size="small" startIcon={<AddIcon />} onClick={addCustomRow}>
-                {t('admin.content.addField')}
-              </Button>
-            </Stack>
-            {custom.length === 0 ? (
-              <Typography color="text.secondary" mt={1}>
-                {t('admin.content.noCustom')}
-              </Typography>
-            ) : (
+              {sec.hintKey && (
+                <Typography variant="body2" color="text.secondary" mt={1}>
+                  {t(sec.hintKey)}
+                </Typography>
+              )}
               <Stack spacing={2} mt={2}>
-                {custom.map((row) => (
-                  <Stack key={row.id} direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                {KNOWN_FIELDS.filter((f) => f.group === sec.group && !f.style).map((f) => (
+                  <Stack key={f.key} spacing={1}>
                     <TextField
-                      label={t('admin.content.key')}
-                      value={row.key}
-                      onChange={(e) => setCustomField(row.id, { key: e.target.value })}
-                      sx={{ width: { sm: 220 } }}
-                      placeholder="e.g. amenities.wildlife"
-                    />
-                    <TextField
-                      label={t('admin.content.value')}
-                      value={row.value}
-                      onChange={(e) => setCustomField(row.id, { value: e.target.value })}
-                      multiline
-                      minRows={1}
+                      label={t(f.labelKey)}
+                      value={values[f.key] ?? ''}
+                      onChange={(e) => setKnown(f.key, e.target.value)}
+                      multiline={f.multiline}
+                      minRows={f.multiline ? (f.rows ?? 3) : undefined}
+                      helperText={f.helperKey ? t(f.helperKey) : undefined}
+                      placeholder={builtIn(f.key)}
                       fullWidth
                     />
-                    <IconButton
-                      aria-label={t('admin.content.removeField')}
-                      onClick={() => removeCustomRow(row)}
-                      sx={{ alignSelf: { xs: 'flex-end', sm: 'center' } }}
-                    >
-                      <DeleteOutlineIcon />
-                    </IconButton>
+                    {KNOWN_FIELDS.some((x) => x.key === `${f.key}.font`) && (
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
+                        <TextField
+                          select
+                          size="small"
+                          label={t('admin.content.style.font')}
+                          value={values[`${f.key}.font`] ?? ''}
+                          onChange={(e) => setKnown(`${f.key}.font`, e.target.value)}
+                          sx={{ minWidth: 220 }}
+                          slotProps={{
+                            inputLabel: { shrink: true },
+                            select: { displayEmpty: true },
+                          }}
+                        >
+                          <MenuItem value="">{t('admin.content.style.default')}</MenuItem>
+                          {TEXT_FONTS.map((o) => (
+                            <MenuItem key={o.key} value={o.key} sx={{ fontFamily: o.css }}>
+                              {o.label}
+                            </MenuItem>
+                          ))}
+                        </TextField>
+                        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                          <Typography variant="body2" color="text.secondary">
+                            {t('admin.content.style.color')}
+                          </Typography>
+                          {TEXT_COLORS.map((c) => (
+                            <Tooltip key={c.value} title={c.label}>
+                              <Box
+                                component="button"
+                                type="button"
+                                aria-label={c.label}
+                                onClick={() => setKnown(`${f.key}.color`, c.value)}
+                                sx={{
+                                  width: 26,
+                                  height: 26,
+                                  borderRadius: '50%',
+                                  bgcolor: c.value,
+                                  cursor: 'pointer',
+                                  border: '2px solid',
+                                  borderColor:
+                                    (values[`${f.key}.color`] ?? '').toLowerCase() === c.value
+                                      ? 'primary.main'
+                                      : 'divider',
+                                }}
+                              />
+                            </Tooltip>
+                          ))}
+                          <input
+                            type="color"
+                            aria-label={t('admin.content.style.color')}
+                            value={isHexColor(values[`${f.key}.color`] ?? '') ? values[`${f.key}.color`] : '#fbf8f1'}
+                            onChange={(e) => setKnown(`${f.key}.color`, e.target.value)}
+                            style={{
+                              width: 34,
+                              height: 30,
+                              padding: 0,
+                              border: 0,
+                              background: 'none',
+                              cursor: 'pointer',
+                            }}
+                          />
+                          <Button
+                            size="small"
+                            disabled={!values[`${f.key}.font`] && !values[`${f.key}.color`]}
+                            onClick={() => {
+                              setKnown(`${f.key}.font`, '');
+                              setKnown(`${f.key}.color`, '');
+                            }}
+                          >
+                            {t('admin.content.style.reset')}
+                          </Button>
+                        </Stack>
+                      </Stack>
+                    )}
                   </Stack>
                 ))}
               </Stack>
-            )}
-          </Paper>
+            </Paper>
+          ))}
+
+          {tab === OTHER_TAB && (
+            <Paper
+              role="tabpanel"
+              id={`content-panel-${OTHER_TAB}`}
+              aria-labelledby={`content-tab-${OTHER_TAB}`}
+              elevation={0}
+              sx={{ p: { xs: 2, sm: 3 }, borderRadius: 3 }}
+            >
+              <Stack direction="row" justifyContent="flex-end" alignItems="center">
+                <Button size="small" startIcon={<AddIcon />} onClick={addCustomRow}>
+                  {t('admin.content.addField')}
+                </Button>
+              </Stack>
+              {custom.length === 0 ? (
+                <Typography color="text.secondary" mt={1}>
+                  {t('admin.content.noCustom')}
+                </Typography>
+              ) : (
+                <Stack spacing={2} mt={2}>
+                  {custom.map((row) => (
+                    <Stack key={row.id} direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                      <TextField
+                        label={t('admin.content.key')}
+                        value={row.key}
+                        onChange={(e) => setCustomField(row.id, { key: e.target.value })}
+                        sx={{ width: { sm: 220 } }}
+                        placeholder="e.g. amenities.wildlife"
+                      />
+                      <TextField
+                        label={t('admin.content.value')}
+                        value={row.value}
+                        onChange={(e) => setCustomField(row.id, { value: e.target.value })}
+                        multiline
+                        minRows={1}
+                        fullWidth
+                      />
+                      <IconButton
+                        aria-label={t('admin.content.removeField')}
+                        onClick={() => removeCustomRow(row)}
+                        sx={{ alignSelf: { xs: 'flex-end', sm: 'center' } }}
+                      >
+                        <DeleteOutlineIcon />
+                      </IconButton>
+                    </Stack>
+                  ))}
+                </Stack>
+              )}
+            </Paper>
+          )}
 
           <Divider />
 
           <Stack direction="row" spacing={2} alignItems="center">
-            <Button
-              variant="contained"
-              size="large"
-              disabled={!dirty || save.isPending}
-              onClick={handleSave}
-            >
+            <Button variant="contained" size="large" disabled={!dirty || save.isPending} onClick={handleSave}>
               {save.isPending ? t('admin.content.saving') : t('admin.content.save')}
             </Button>
           </Stack>

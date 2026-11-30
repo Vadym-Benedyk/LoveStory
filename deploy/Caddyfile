@@ -22,6 +22,11 @@
 {$DOMAIN} {
 	encode zstd gzip
 
+	# The admin login and panel stay out of search results. The admin pages are the SPA's index.html too,
+	# so the header goes on the path and not in the HTML.
+	@admin path /admin /admin/*
+	header @admin X-Robots-Tag "noindex, nofollow"
+
 	handle /api/* {
 		reverse_proxy api:4000
 	}

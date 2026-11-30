@@ -14,6 +14,7 @@ import {
   Typography,
 } from '@mui/material';
 import InstagramIcon from '@mui/icons-material/Instagram';
+import FacebookIcon from '@mui/icons-material/Facebook';
 import { BurgerIcon } from '@/shared/ui/BurgerIcon';
 import { TikTokIcon } from '@/shared/ui/TikTokIcon';
 import { useLanguage } from '@/i18n/LanguageContext';
@@ -34,6 +35,7 @@ const navLinks = [
 // Links come from admin Settings; a network without a link is not shown.
 const SOCIAL_NETWORKS: { key: SocialNetwork; label: string; icon: JSX.Element }[] = [
   { key: 'instagram', label: 'Instagram', icon: <InstagramIcon /> },
+  { key: 'facebook', label: 'Facebook', icon: <FacebookIcon /> },
   { key: 'tiktok', label: 'TikTok', icon: <TikTokIcon /> },
 ];
 
