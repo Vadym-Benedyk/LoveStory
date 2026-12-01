@@ -175,17 +175,25 @@ model BookingAddon {
 // ---------------------------------------------------------------------------
 // Marketing / content
 // ---------------------------------------------------------------------------
+// A discount on the accommodation part of the price, applied when the stay meets its conditions
+// (see pricing.engine.ts promotionIssue). Link-only by default (/booking?promo=<slug>); isPublic
+// applies it to every request without a link. One promotion per stay: the best one that qualifies.
 model Promotion {
   id            String    @id @default(cuid())
-  title         String
+  title         String // Ukrainian (default site language)
+  titleEn       String    @default("") // English
   slug          String    @unique
-  body          String
+  body          String // terms shown to the guest (Ukrainian)
+  bodyEn        String    @default("") // English
   imageMediaId  String?
   imageMedia    Media?    @relation(fields: [imageMediaId], references: [id])
   discountType  String    @default("PERCENT") // PERCENT | FIXED | PACKAGE
   discountValue Int? // percent, or minor units depending on type
-  validFrom     DateTime?
-  validTo       DateTime?
+  validFrom     DateTime? // check-in on or after this date
+  validTo       DateTime? // check-in on or before this date
+  minNights     Int? // the stay must be at least this long
+  checkInDays   String    @default("") // CSV of weekday numbers (0 = Sun) allowed for check-in; "" = any
+  isPublic      Boolean   @default(false) // applies to everyone, not only through its link
   isActive      Boolean   @default(true)
   sortOrder     Int       @default(0)
   bookings      Booking[]

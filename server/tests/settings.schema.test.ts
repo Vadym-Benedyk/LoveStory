@@ -30,8 +30,9 @@ describe('normalizeMapEmbed', () => {
 
 describe('parseSocialLinks', () => {
   it('keeps known non-empty string keys only, tolerates junk', () => {
-    expect(parseSocialLinks('{"instagram":"https://instagram.com/x","tiktok":"","foo":"bar"}')).toEqual({
+    expect(parseSocialLinks('{"instagram":"https://instagram.com/x","facebook":"https://facebook.com/x","tiktok":"","foo":"bar"}')).toEqual({
       instagram: 'https://instagram.com/x',
+      facebook: 'https://facebook.com/x',
     });
     expect(parseSocialLinks('not json')).toEqual({});
     expect(parseSocialLinks(null)).toEqual({});

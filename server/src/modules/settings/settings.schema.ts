@@ -29,7 +29,7 @@ export function normalizeMapEmbed(input: string): string | null {
 // ---------------------------------------------------------------------------
 // Social links: stored as a JSON string column (SQLite has no JSON type in our schema).
 // ---------------------------------------------------------------------------
-export const SOCIAL_KEYS = ['instagram', 'tiktok'] as const;
+export const SOCIAL_KEYS = ['instagram', 'facebook', 'tiktok'] as const;
 export type SocialLinks = Partial<Record<(typeof SOCIAL_KEYS)[number], string>>;
 
 export function parseSocialLinks(json: string | null | undefined): SocialLinks {
@@ -80,7 +80,7 @@ export const updateSettingsSchema = z
       }),
     notificationEmail: optionalEmail,
     notifyToSiteEmail: z.boolean(),
-    socialLinks: z.object({ instagram: optionalHttpsUrl, tiktok: optionalHttpsUrl }).partial(),
+    socialLinks: z.object({ instagram: optionalHttpsUrl, facebook: optionalHttpsUrl, tiktok: optionalHttpsUrl }).partial(),
   })
   .partial();
 

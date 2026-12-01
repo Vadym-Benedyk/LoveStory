@@ -1,7 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from './client';
 import { useLanguage } from '@/i18n/LanguageContext';
-import type { GalleryResponse, PublicReview, ReviewInvite, SiteContent, UnavailableRange } from '@/shared/types';
+import type {
+  GalleryResponse,
+  PublicPromotion,
+  PublicReview,
+  ReviewInvite,
+  SiteContent,
+  UnavailableRange,
+} from '@/shared/types';
 
 // Editable site copy comes in the current site language (ContentBlock per locale).
 export const useSiteContent = () => {
@@ -98,4 +105,27 @@ export const useReviewInvite = (token: string) =>
     queryKey: ['review-invite', token],
     queryFn: async () => (await api.get<ReviewInvite>(`/reviews/invite/${token}`)).data,
     retry: false,
+  });
+
+// The promotion a /booking?promo=<slug> link points to; null when it is unknown, off or over.
+export const usePromotion = (slug: string | null) =>
+  useQuery({
+    queryKey: ['promotion', slug],
+    enabled: !!slug,
+    retry: false,
+    queryFn: async () => {
+      try {
+        return (await api.get<PublicPromotion>(`/promotions/${encodeURIComponent(slug!)}`)).data;
+      } catch (err) {
+        if ((err as { response?: { status?: number } })?.response?.status === 404) return null;
+        throw err;
+      }
+    },
+  });
+
+// Promotions for all guests, for the home page section (empty when there are none).
+export const usePublicPromotions = () =>
+  useQuery({
+    queryKey: ['promotions'],
+    queryFn: async () => (await api.get<PublicPromotion[]>('/promotions')).data,
   });

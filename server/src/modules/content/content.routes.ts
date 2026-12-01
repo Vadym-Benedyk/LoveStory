@@ -6,6 +6,8 @@ import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { prisma } from '../../lib/prisma.js';
 import { toPublicSettings } from '../settings/settings.routes.js';
 import { readHeroOverlay } from '../media/hero-overlay.js';
+import { NotFound } from '../../lib/errors.js';
+import { toDateOnly } from '../../lib/dates.js';
 
 // Locales the site supports (kept in sync with client/src/i18n/translations.ts: Lang).
 const LOCALES = ['uk', 'en'] as const;
@@ -46,20 +48,53 @@ publicContentRouter.get(
   }),
 );
 
+// Promotions shown on the home page: those for all guests, switched on, whose check-in window
+// is not over. Public fields only.
+const PUBLIC_PROMOTION_FIELDS = {
+  slug: true,
+  title: true,
+  titleEn: true,
+  body: true,
+  bodyEn: true,
+  discountType: true,
+  discountValue: true,
+  validFrom: true,
+  validTo: true,
+  minNights: true,
+  checkInDays: true,
+} as const;
+
 publicContentRouter.get(
   '/promotions',
   asyncHandler(async (_req, res) => {
-    const now = new Date();
+    const today = toDateOnly(new Date());
     res.json(
       await prisma.promotion.findMany({
-        where: {
-          isActive: true,
-          OR: [{ validTo: null }, { validTo: { gte: now } }],
-        },
-        orderBy: { sortOrder: 'asc' },
-        include: { imageMedia: true },
+        where: { isPublic: true, isActive: true, OR: [{ validTo: null }, { validTo: { gte: today } }] },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        select: PUBLIC_PROMOTION_FIELDS,
       }),
     );
+  }),
+);
+
+// One promotion for the booking page opened from a promotion link (/booking?promo=<slug>).
+// 404 when it is switched off or its check-in window is over.
+publicContentRouter.get(
+  '/promotions/:slug',
+  validate({ params: z.object({ slug: z.string().max(120) }) }),
+  asyncHandler(async (req, res) => {
+    const today = toDateOnly(new Date());
+    const promotion = await prisma.promotion.findFirst({
+      where: {
+        slug: req.params.slug as string,
+        isActive: true,
+        OR: [{ validTo: null }, { validTo: { gte: today } }],
+      },
+      select: PUBLIC_PROMOTION_FIELDS,
+    });
+    if (!promotion) throw NotFound('Promotion not found');
+    res.json(promotion);
   }),
 );
 

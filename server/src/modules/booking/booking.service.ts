@@ -13,7 +13,7 @@ import type { AdminCreateBookingInput, CreateBookingInput, QuoteInput } from './
 const refCode = customAlphabet('ACDEFGHJKLMNPQRSTUVWXYZ23456789', 8);
 
 async function loadPricingInputs(input: { promotionSlug?: string; addons: { addonId: string; quantity: number }[] }) {
-  const [rules, addonRows, promotion] = await Promise.all([
+  const [rules, addonRows, promotion, publicPromotions] = await Promise.all([
     prisma.priceRule.findMany({ where: { isActive: true } }),
     input.addons.length
       ? prisma.addon.findMany({ where: { id: { in: input.addons.map((a) => a.addonId) }, isActive: true } })
@@ -21,6 +21,7 @@ async function loadPricingInputs(input: { promotionSlug?: string; addons: { addo
     input.promotionSlug
       ? prisma.promotion.findFirst({ where: { slug: input.promotionSlug, isActive: true } })
       : Promise.resolve(null),
+    prisma.promotion.findMany({ where: { isPublic: true, isActive: true } }),
   ]);
 
   const addonInputs: QuoteAddonInput[] = input.addons
@@ -30,7 +31,7 @@ async function loadPricingInputs(input: { promotionSlug?: string; addons: { addo
     })
     .filter((x): x is QuoteAddonInput => x !== null);
 
-  return { rules, addonInputs, promotion };
+  return { rules, addonInputs, promotion, publicPromotions };
 }
 
 export async function quote(input: QuoteInput) {
@@ -38,13 +39,14 @@ export async function quote(input: QuoteInput) {
   const checkOut = toDateOnly(input.checkOut);
   if (checkIn < toDateOnly(new Date())) throw BadRequest('Check-in cannot be in the past');
 
-  const { rules, addonInputs, promotion } = await loadPricingInputs(input);
+  const { rules, addonInputs, promotion, publicPromotions } = await loadPricingInputs(input);
   return buildQuote({
     checkIn,
     checkOut,
     rules,
     addons: addonInputs,
     promotion,
+    publicPromotions,
     currency: env.DEFAULT_CURRENCY,
   });
 }
@@ -75,13 +77,14 @@ export async function createBookingRequest(input: CreateBookingInput) {
   const available = await isRangeAvailable(checkIn, checkOut);
   if (!available) throw Conflict('These dates are no longer available');
 
-  const { rules, addonInputs, promotion } = await loadPricingInputs(input);
+  const { rules, addonInputs, promotion, publicPromotions } = await loadPricingInputs(input);
   const q = buildQuote({
     checkIn,
     checkOut,
     rules,
     addons: addonInputs,
     promotion,
+    publicPromotions,
     currency: env.DEFAULT_CURRENCY,
   });
   if (!q.meetsMinNights) {
@@ -119,7 +122,11 @@ export async function createBookingRequest(input: CreateBookingInput) {
       priceQuoteMinor: q.totalMinor,
       currency: q.currency,
       comments: input.comments,
-      appliedPromotionId: promotion?.id,
+      // The promotion the quote applied (the link's or a public one); none when no discount.
+      appliedPromotionId:
+        q.promotion && !q.promotion.issue
+          ? [promotion, ...publicPromotions].find((p) => p?.slug === q.promotion!.slug)?.id
+          : undefined,
       addons: {
         create: addonInputs.map((a) => ({
           addonId: a.addon.id,

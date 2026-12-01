@@ -213,7 +213,7 @@ New request arrives → admin notified
 | Bookings | Filter by status; view detail; change status; cancel (reopens dates); add notes. |
 | Content | Edit section copy (hero headline, about text, amenity descriptions, contact info) via simple forms / rich-text — no code. |
 | Gallery | Upload (drag-drop), set category + alt text, reorder, set hero image, delete; mark a video. |
-| Promotions | Create/edit/delete offers: title, body, image, discount, validity window, active toggle. |
+| Promotions | Create/edit/delete offers (owner-only): title and terms in both languages, % or fixed discount on accommodation, conditions (check-in window, minimum nights, check-in weekdays), active toggle. Each has a link `/booking?promo=<slug>` to share; the booking page shows the terms and the server applies the discount only when the stay qualifies (otherwise it says why). A promotion marked **for all guests** applies to every request without the link. Promotions don't add up: a stay gets the single biggest discount it qualifies for. A promotion used by a request can only be switched off, not deleted. |
 | Pricing | Edit base/weekday/weekend rates, add seasonal overrides (date ranges), manage add-ons, min-stay rules. |
 | Reviews | Moderate: approve / hide / delete, optional owner reply. Nothing publishes unapproved. Verified reviews show their booking; invitations are managed from the booking panel. |
 | Settings | Property details, capacity, contact channels, notification targets, account/password. |
@@ -292,7 +292,7 @@ back to BASE. (Engine lives in a `pricing` domain module — testable in isolati
 ### Marketing / content
 
 **Promotion**
-`id, title, slug, body, imageMediaId? → Media, discountType (PERCENT|FIXED|PACKAGE), discountValue?, validFrom?, validTo?, isActive, sortOrder`
+`id, title, titleEn, slug, body, bodyEn, imageMediaId? → Media, discountType (PERCENT|FIXED|PACKAGE), discountValue?, validFrom?, validTo? (check-in window), minNights?, checkInDays (CSV weekdays), isPublic, isActive, sortOrder`
 
 **Review**
 `id, authorName, rating (1–5), title?, body, stayMonth?, status (PENDING|APPROVED|HIDDEN), ownerReply?, source (WEBSITE|IMPORTED|SOCIAL), approvedAt?, approvedBy? → User`

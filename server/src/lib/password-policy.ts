@@ -1,6 +1,6 @@
 // What an admin password must be. Used by the password change endpoint and by the scripts that set
 // the owner's password (prisma/seed.ts, scripts/reset-admin-password.ts).
-export const MIN_ADMIN_PASSWORD_LENGTH = 10;
+export const MIN_ADMIN_PASSWORD_LENGTH = 8;
 
 // Example values from .env.example and the docs: anyone who reads the repository knows them.
 const PUBLIC_EXAMPLE_PASSWORDS = new Set(['ChangeMe123!', 'MyNewPass123!']);

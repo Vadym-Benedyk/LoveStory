@@ -168,12 +168,13 @@
 
 .section {
   padding-block: t.$space-section;
-  scroll-margin-top: 64px; // keep the heading clear of the sticky header
+  // keep the heading clear of the sticky header (and the promotions strip under it, when shown)
+  scroll-margin-top: calc(64px + var(--promo-strip-h, 0px));
 }
 
 .sectionAlt {
   padding-block: t.$space-section;
-  scroll-margin-top: 64px;
+  scroll-margin-top: calc(64px + var(--promo-strip-h, 0px));
   background: t.$cream;
 }
 
@@ -200,6 +201,25 @@
   margin-bottom: 1rem;
   color: t.$forest;
   background: rgba(62, 86, 65, 0.1);
+}
+
+.promoCard {
+  padding: 1.75rem;
+  height: 100%;
+  background: t.$cream;
+  border-radius: t.$radius;
+  border-top: 4px solid t.$clay;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.promoDiscount {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 2.5rem;
+  font-weight: 600;
+  line-height: 1;
+  color: t.$clay;
 }
 
 .reviewCard {

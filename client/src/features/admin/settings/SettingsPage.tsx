@@ -1,36 +1,34 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Alert, Box, Button, Checkbox, FormControlLabel, Paper, Stack, TextField, Typography } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  Checkbox,
+  FormControlLabel,
+  Link,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
+import { Link as RouterLink } from 'react-router-dom';
 import type { AdminSettings } from '@/shared/types';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { useToast } from '@/shared/ui/ToastProvider';
 import { PasswordField } from '@/shared/ui/PasswordField';
-import { PhoneMaskInput, formatUaPhone, isCompleteUaPhone, isEmptyPhone, phoneToDigits } from '@/shared/ui/PhoneMaskInput';
 import { useAuth } from '../auth/AuthContext';
+import { apiError } from '../errors';
 import { useAdminSettings, useChangePassword, useSaveSettings } from '../api';
 
-// Shape of our API errors: { error: { code, message, details: zod.flatten() } }.
-function apiError(err: unknown): { code?: string; fieldErrors: Record<string, string[]> } {
-  const e = (err as { response?: { data?: { error?: { code?: string; details?: { fieldErrors?: Record<string, string[]> } } } } })
-    ?.response?.data?.error;
-  return { code: e?.code, fieldErrors: e?.details?.fieldErrors ?? {} };
-}
-
-type Form = Omit<AdminSettings, 'capacity' | 'socialLinks' | 'mapEmbedValid'> & {
+// Phone, email, address, map and social links live on the Contacts page.
+type Form = Pick<AdminSettings, 'notificationEmail' | 'notifyToSiteEmail'> & {
   capacity: string;
-  instagram: string;
-  tiktok: string;
 };
 
 const toForm = (s: AdminSettings): Form => ({
   capacity: String(s.capacity),
-  phone: phoneToDigits(s.phone), // unmasked digits while editing
-  email: s.email,
-  address: s.address,
-  mapEmbed: s.mapEmbed,
   notificationEmail: s.notificationEmail,
   notifyToSiteEmail: s.notifyToSiteEmail,
-  instagram: s.socialLinks.instagram ?? '',
-  tiktok: s.socialLinks.tiktok ?? '',
 });
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -56,8 +54,7 @@ function SiteSettingsForm() {
   const save = useSaveSettings();
   const [form, setForm] = useState<Form | null>(null);
 
-  // (Re)seed the form whenever the server copy changes (initial load and after save,
-  // so the normalized map URL replaces a pasted <iframe> snippet).
+  // (Re)seed the form whenever the server copy changes (initial load and after save).
   useEffect(() => {
     if (data) setForm(toForm(data));
   }, [data]);
@@ -75,22 +72,14 @@ function SiteSettingsForm() {
     error: Boolean(fieldError(name)),
   });
 
-  const phoneUntouched = form.phone === phoneToDigits(data?.phone ?? '');
-  const phoneInvalid = !phoneUntouched && !isEmptyPhone(form.phone) && !isCompleteUaPhone(form.phone);
-
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (phoneInvalid) return;
-    save.mutate({
-      capacity: Number(form.capacity),
-      phone: phoneUntouched ? (data?.phone ?? '') : isEmptyPhone(form.phone) ? '' : formatUaPhone(form.phone),
-      email: form.email,
-      address: form.address,
-      mapEmbed: form.mapEmbed,
-      notificationEmail: form.notificationEmail,
-      notifyToSiteEmail: form.notifyToSiteEmail,
-      socialLinks: { instagram: form.instagram, tiktok: form.tiktok },
-    },
+    save.mutate(
+      {
+        capacity: Number(form.capacity),
+        notificationEmail: form.notificationEmail,
+        notifyToSiteEmail: form.notifyToSiteEmail,
+      },
       {
         onSuccess: () => toast.success(t('admin.settings.saved')),
         onError: () => toast.error(t('admin.settings.saveError')),
@@ -101,56 +90,13 @@ function SiteSettingsForm() {
   return (
     <Box component="form" onSubmit={onSubmit} noValidate>
       <Stack spacing={3}>
-        <Section title={t('admin.settings.contacts.title')} hint={t('admin.settings.contacts.hint')}>
-          <TextField
-            label={t('admin.settings.phone')}
-            type="tel"
-            {...field('phone')}
-            slotProps={{
-              input: { inputComponent: PhoneMaskInput as never },
-              inputLabel: { shrink: true },
-            }}
-            error={phoneInvalid}
-            helperText={phoneInvalid ? t('admin.settings.phoneInvalid') : undefined}
-          />
-          <TextField
-            label={t('admin.settings.email')}
-            type="email"
-            {...field('email')}
-            helperText={fieldError('email') && t('admin.settings.invalidEmail')}
-          />
-          <TextField label={t('admin.settings.address')} multiline minRows={2} {...field('address')} />
-        </Section>
-
-        <Section title={t('admin.settings.map.title')} hint={t('admin.settings.map.hint')}>
-          <TextField
-            label={t('admin.settings.map.label')}
-            multiline
-            minRows={3}
-            placeholder='<iframe src="https://www.google.com/maps/embed?pb=..." ...></iframe>'
-            {...field('mapEmbed')}
-            helperText={fieldError('mapEmbed') ? t('admin.settings.map.invalid') : t('admin.settings.map.help')}
-          />
-          {data?.mapEmbedValid && (
-            <Box
-              component="iframe"
-              src={data.mapEmbed}
-              title={t('admin.settings.map.preview')}
-              loading="lazy"
-              sx={{ width: '100%', height: 240, border: 0, borderRadius: 2 }}
-            />
-          )}
-        </Section>
-
-        <Section title={t('admin.settings.social.title')} hint={t('admin.settings.social.hint')}>
-          <TextField
-            label="Instagram"
-            placeholder="https://instagram.com/…"
-            {...field('instagram')}
-            helperText={fieldError('socialLinks') && t('admin.settings.social.invalid')}
-          />
-          <TextField label="TikTok" placeholder="https://tiktok.com/@…" {...field('tiktok')} />
-        </Section>
+        <Alert severity="info">
+          {t('admin.settings.contactsMoved')}{' '}
+          <Link component={RouterLink} to="/admin/contacts">
+            «{t('admin.nav.contacts')}»
+          </Link>
+          .
+        </Alert>
 
         <Section title={t('admin.settings.house.title')}>
           <TextField
@@ -176,8 +122,8 @@ function SiteSettingsForm() {
           />
           {form.notifyToSiteEmail ? (
             <Typography variant="body2" color="text.secondary">
-              {form.email
-                ? t('admin.settings.notifySameTo', { email: form.email })
+              {data?.email
+                ? t('admin.settings.notifySameTo', { email: data.email })
                 : t('admin.settings.notifySameEmpty')}
             </Typography>
           ) : (
@@ -212,9 +158,9 @@ function ChangePasswordForm() {
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
 
-  const tooShort = next.length > 0 && next.length < 10;
+  const tooShort = next.length > 0 && next.length < 8;
   const mismatch = confirm.length > 0 && confirm !== next;
-  const canSubmit = current && next.length >= 10 && confirm === next && !change.isPending;
+  const canSubmit = current && next.length >= 8 && confirm === next && !change.isPending;
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -291,11 +237,7 @@ export function SettingsPage() {
         {t('admin.settings.title')}
       </Typography>
       <Stack spacing={3}>
-        {isOwner ? (
-          <SiteSettingsForm />
-        ) : (
-          <Alert severity="info">{t('admin.settings.ownerOnly')}</Alert>
-        )}
+        {isOwner ? <SiteSettingsForm /> : <Alert severity="info">{t('admin.settings.ownerOnly')}</Alert>}
         <ChangePasswordForm />
       </Stack>
     </Box>

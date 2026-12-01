@@ -28,6 +28,7 @@ const navItems = [
   { to: '/admin/calendar', key: 'admin.nav.calendar' },
   { to: '/admin/bookings', key: 'admin.nav.bookings' },
   { to: '/admin/content', key: 'admin.nav.content' },
+  { to: '/admin/contacts', key: 'admin.nav.contacts' },
   { to: '/admin/gallery', key: 'admin.nav.gallery' },
   { to: '/admin/promotions', key: 'admin.nav.promotions' },
   { to: '/admin/pricing', key: 'admin.nav.pricing' },

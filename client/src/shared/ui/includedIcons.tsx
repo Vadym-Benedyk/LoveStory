@@ -8,12 +8,14 @@ import DirectionsWalk from '@mui/icons-material/DirectionsWalk';
 import Dry from '@mui/icons-material/Dry';
 import Fireplace from '@mui/icons-material/Fireplace';
 import HomeOutlined from '@mui/icons-material/HomeOutlined';
+import Kayaking from '@mui/icons-material/Kayaking';
 import Kitchen from '@mui/icons-material/Kitchen';
 import LightbulbOutlined from '@mui/icons-material/LightbulbOutlined';
 import LocalParking from '@mui/icons-material/LocalParking';
 import OutdoorGrill from '@mui/icons-material/OutdoorGrill';
 import Phishing from '@mui/icons-material/Phishing';
 import Shower from '@mui/icons-material/Shower';
+import Surfing from '@mui/icons-material/Surfing';
 import TvOutlined from '@mui/icons-material/TvOutlined';
 import WaterDropOutlined from '@mui/icons-material/WaterDropOutlined';
 import Wifi from '@mui/icons-material/Wifi';
@@ -33,6 +35,8 @@ export const INCLUDED_ICONS: { key: string; icon: ReactElement; uk: string; en: 
   { key: 'fireplace', icon: <Fireplace />, uk: 'Камін', en: 'Fireplace' },
   { key: 'shower', icon: <Shower />, uk: 'Душ', en: 'Shower' },
   { key: 'fishing', icon: <Phishing />, uk: 'Риболовля', en: 'Fishing' },
+  { key: 'kayak', icon: <Kayaking />, uk: 'Каяк', en: 'Kayak' },
+  { key: 'sup', icon: <Surfing />, uk: 'САП-борд', en: 'SUP board' },
   { key: 'parking', icon: <LocalParking />, uk: 'Парковка', en: 'Parking' },
   { key: 'wifi', icon: <Wifi />, uk: 'Інтернет', en: 'Internet' },
   { key: 'grill', icon: <OutdoorGrill />, uk: 'Мангал', en: 'BBQ grill' },

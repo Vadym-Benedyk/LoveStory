@@ -14,18 +14,21 @@ import {
   Typography,
 } from '@mui/material';
 import InstagramIcon from '@mui/icons-material/Instagram';
+import FacebookIcon from '@mui/icons-material/Facebook';
 import { BurgerIcon } from '@/shared/ui/BurgerIcon';
 import { TikTokIcon } from '@/shared/ui/TikTokIcon';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { LanguageSwitcher } from '@/i18n/LanguageSwitcher';
-import { useSiteContent } from '@/shared/api/queries';
+import { usePublicPromotions, useSiteContent } from '@/shared/api/queries';
 import type { SocialNetwork } from '@/shared/types';
 import styles from './PublicLayout.module.scss';
+import { PromoStrip } from './PromoStrip';
 
 const navLinks = [
   { key: 'nav.about', href: '/#about' },
   { key: 'nav.gallery', href: '/#gallery' },
   { key: 'nav.amenities', href: '/#amenities' },
+  { key: 'nav.promotions', href: '/#promotions' }, // only while the home page has the section
   { key: 'nav.pricing', href: '/#pricing' },
   { key: 'nav.location', href: '/#location' },
   { key: 'nav.contact', href: '/#contact' },
@@ -34,6 +37,7 @@ const navLinks = [
 // Links come from admin Settings; a network without a link is not shown.
 const SOCIAL_NETWORKS: { key: SocialNetwork; label: string; icon: JSX.Element }[] = [
   { key: 'instagram', label: 'Instagram', icon: <InstagramIcon /> },
+  { key: 'facebook', label: 'Facebook', icon: <FacebookIcon /> },
   { key: 'tiktok', label: 'TikTok', icon: <TikTokIcon /> },
 ];
 
@@ -47,6 +51,9 @@ export function PublicLayout() {
   const { t } = useLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
   const { data: content } = useSiteContent();
+  // Same query as the home page Promotions section, so the link and the section come and go together.
+  const { data: promotions } = usePublicPromotions();
+  const links = navLinks.filter((l) => l.key !== 'nav.promotions' || (promotions?.length ?? 0) > 0);
   const socialLinks = SOCIAL_NETWORKS.flatMap((n) => {
     const href = content?.settings?.socialLinks?.[n.key];
     return href ? [{ ...n, href }] : [];
@@ -103,7 +110,7 @@ export function PublicLayout() {
 
           {/* desktop inline links */}
           <Box className={styles.links}>
-            {navLinks.map((l) => (
+            {links.map((l) => (
               <a key={l.href} href={l.href}>
                 {t(l.key)}
               </a>
@@ -133,6 +140,8 @@ export function PublicLayout() {
             <BurgerIcon open={menuOpen} />
           </IconButton>
         </Toolbar>
+        {/* Promotions for all guests; hidden while the full-screen menu is open (it would cover its top) */}
+        <PromoStrip hidden={menuOpen} />
         </AppBar>
       )}
 
@@ -172,7 +181,7 @@ export function PublicLayout() {
               py: 2,
             }}
           >
-            {navLinks.map((l) => (
+            {links.map((l) => (
               <ListItemButton
                 key={l.href}
                 component="a"

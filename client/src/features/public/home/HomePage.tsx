@@ -1,19 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button, Container, Grid, Paper, Rating, Stack, Typography } from '@mui/material';
-import LandscapeIcon from '@mui/icons-material/Landscape';
-import OutdoorGrillIcon from '@mui/icons-material/OutdoorGrill';
-import HotTubIcon from '@mui/icons-material/HotTub';
-import PhishingIcon from '@mui/icons-material/Phishing';
 import PhoneIcon from '@mui/icons-material/Phone';
 import EmailIcon from '@mui/icons-material/Email';
 import PlaceIcon from '@mui/icons-material/Place';
-import PetsIcon from '@mui/icons-material/Pets';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import { useFormatStayMonth } from '@/i18n/DateLocaleProvider';
 import { PhotoGrid } from '../gallery/PhotoGrid';
 import { HeroImage } from './HeroImage';
 import { PricingSection } from './PricingSection';
+import { PromotionsSection } from './PromotionsSection';
 import { loadTextFonts, textStyle } from './textStyle';
 import { useHeroTextParallax } from './useHeroTextParallax';
 import { useGallery, useReviews, useSiteContent } from '@/shared/api/queries';
@@ -21,6 +17,14 @@ import { useLanguage } from '@/i18n/LanguageContext';
 import { DEFAULT_HERO_OVERLAY, DEFAULT_HERO_URL, heroOverlayGradient } from '@/shared/hero';
 import { Lightbox } from '@/shared/ui/Lightbox';
 import styles from './HomePage.module.scss';
+import {
+  AMENITIES_LIST_KEY,
+  amenityFieldKey,
+  amenityIcon,
+  isBuiltInAmenity,
+  parseAmenityCards,
+} from './amenities';
+import { AmenityCard } from './AmenityCard';
 
 // The hero text waits for the photo, but never longer than this: on a slow connection readable
 // text is better than an empty hero.
@@ -75,13 +79,18 @@ export function HomePage() {
   const heroTextRef = useRef<HTMLDivElement>(null);
   useHeroTextParallax(heroTextRef);
 
-  const amenities = [
-    { icon: <PhishingIcon />, title: t('amenity.fishing.title'), body: t('amenity.fishing.body') },
-    { icon: <OutdoorGrillIcon />, title: t('amenity.bbq.title'), body: t('amenity.bbq.body') },
-    { icon: <HotTubIcon />, title: t('amenity.tub.title'), body: t('amenity.tub.body') },
-    { icon: <LandscapeIcon />, title: t('amenity.privacy.title'), body: t('amenity.privacy.body') },
-    { icon: <PetsIcon />, title: t('amenity.wildlife.title'), body: t('amenity.wildlife.body') },
-  ];
+  // Built-in cards fall back to their translated texts; a card added in the admin has no fallback,
+  // so one left empty in this language is not shown.
+  const cardText = (id: string, part: 'title' | 'body') =>
+    data?.copy?.[amenityFieldKey(id, part)] || (isBuiltInAmenity(id) ? t(amenityFieldKey(id, part)) : '');
+  const amenities = parseAmenityCards(data?.copy?.[AMENITIES_LIST_KEY])
+    .map((id) => ({
+      key: id,
+      Icon: amenityIcon(id, data?.copy?.[amenityFieldKey(id, 'icon')]),
+      title: cardText(id, 'title'),
+      body: cardText(id, 'body'),
+    }))
+    .filter((a) => a.title || a.body);
 
   return (
     <>
@@ -176,21 +185,20 @@ export function HomePage() {
         <Box component="section" id="amenities" className={styles.sectionAlt}>
           <Container>
             <Typography variant="h2" gutterBottom>
-              {t('amenities.title')}
+              {copy('amenities.title')}
             </Typography>
             <Grid container spacing={3}>
               {amenities.map((a) => (
-                <Grid key={a.title} item xs={12} sm={6} md={3}>
-                  <Paper className={styles.amenityCard} elevation={0}>
-                    <span className={styles.amenityIcon}>{a.icon}</span>
-                    <Typography variant="h6">{a.title}</Typography>
-                    <Typography variant="body2">{a.body}</Typography>
-                  </Paper>
+                <Grid key={a.key} item xs={12} sm={6} md={3}>
+                  <AmenityCard Icon={a.Icon} title={a.title} body={a.body} />
                 </Grid>
               ))}
             </Grid>
           </Container>
         </Box>
+
+        {/* Promotions for all guests (only when there are any) */}
+        <PromotionsSection />
 
         {/* Prices: tariffs, what's included, paid extras, terms (all from the DB) */}
         <PricingSection />
